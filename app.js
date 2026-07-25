@@ -279,7 +279,11 @@
   function parseHoldingsText(rawText) {
     if (!rawText || !rawText.trim()) return [];
 
-    const lines = rawText.split(/\r?\n/);
+    // Filter out any lines that contain "Home Library"
+    const lines = rawText
+      .split(/\r?\n/)
+      .filter(line => !line.includes('Home Library'));
+
     const candidates = [];
 
     for (let i = 1; i < lines.length; i++) {
@@ -545,12 +549,14 @@
    */
   function handleLoadSample() {
     const sampleHoldings = `67th Street
+Home Library
 Available | 3 3333 08123 4567 | Book
 
 53rd Street
 DUE 09-20-26 | 3 3333 09876 5432 | Book
 
 St. Agnes
+Home Library
 In Transit | 3 3333 11111 2222 | Book
 
 Chatham Square

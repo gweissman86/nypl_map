@@ -1,0 +1,7 @@
+Please make a small update to the parsing logic in `app.js`:
+
+1. When parsing the pasted text, check if any line contains the exact string "Home Library". It can have leading or trailing whitespace too.
+2. If a line contains "Home Library", ignore/skip that line completely and treat it as if it were not part of the text block.
+3. The real library name should then naturally be pulled from the line that comes *before* the skipped line (or whichever line precedes the line with the pipe `|` symbol after "Home Library" is filtered out).
+
+Keep all existing map, matching, and UI functionality exactly the same.
