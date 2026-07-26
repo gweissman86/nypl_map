@@ -273,41 +273,31 @@
   }
 
   /**
-   * Core Requirement 2: Parse raw text for library names
-   * Rule: Library names always appear on the line immediately preceding a line that contains a pipe symbol (`|`).
+   * Parse raw text for library names (ai_instructions3.txt)
+   * Iterate through every line independently:
+   * 1. Clean/trim whitespace (including non-breaking spaces \u00a0)
+   * 2. Skip if empty, contains '|', or contains "Home Library" (case-insensitive)
+   * 3. Treat remaining line as potential library name
    */
   function parseHoldingsText(rawText) {
     if (!rawText || !rawText.trim()) return [];
 
-    // Filter out any lines that contain "Home Library"
-    const lines = rawText
-      .split(/\r?\n/)
-      .filter(line => !line.includes('Home Library'));
-
+    const lines = rawText.split(/\r?\n/);
     const candidates = [];
 
-    for (let i = 1; i < lines.length; i++) {
-      const currentLine = lines[i];
+    for (const rawLine of lines) {
+      const cleanLine = rawLine
+        .replace(/[\u00a0\xa0]/g, ' ')
+        .replace(/[\u200b-\u200d\ufeff]/g, '')
+        .trim();
 
-      // Check if current line contains pipe symbol '|'
-      if (currentLine.includes('|')) {
-        const prevLine = lines[i - 1];
-        
-        // Clean up extracted candidate name
-        const cleanName = prevLine
-          .replace(/[\u00a0\xa0]/g, ' ') // Non-breaking space
-          .replace(/[\u200b-\u200d\ufeff]/g, '')
-          .replace(/^[#*>\-\s]+/, '') // Strip leading bullet or special symbols
-          .trim();
+      if (!cleanLine) continue;
+      if (cleanLine.includes('|')) continue;
+      if (/home library/i.test(cleanLine)) continue;
 
-        // Ignore empty lines or lines that also contain '|'
-        if (cleanName && !cleanName.includes('|')) {
-          candidates.push(cleanName);
-        }
-      }
+      candidates.push(cleanLine);
     }
 
-    // Deduplicate candidates
     return [...new Set(candidates)];
   }
 
@@ -495,7 +485,7 @@
         `;
       } else {
         DOM.warningText.innerHTML = `
-          No branch names found. Make sure raw holdings text has branch names on lines immediately preceding lines with a pipe symbol (<code>|</code>).
+          No potential branch names found in the pasted text.
         `;
       }
     }

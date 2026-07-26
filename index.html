@@ -29,7 +29,7 @@
       </div>
       <h1>NYPL Holdings Library Finder</h1>
       <p class="header-subtitle">
-        Paste raw library catalog holdings text below. The app will extract branch names (found directly above lines containing a pipe symbol <code>|</code>) and map them across New York City.
+        Paste raw library catalog holdings text below. The app will evaluate each line to extract branch names and highlight matching New York Public Library locations on the map.
       </p>
     </header>
 
@@ -48,7 +48,7 @@
             </svg>
             Raw Catalog Holdings Text
           </label>
-          <span class="input-hint">Extracts branch names above <code>|</code> status lines</span>
+          <span class="input-hint">Evaluates library names line-by-line</span>
         </div>
 
         <textarea
