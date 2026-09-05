@@ -255,12 +255,13 @@
    */
   function buildPopupHtml(lib, isMatched) {
     const badgeClass = isMatched ? 'badge-matched' : 'badge-unmatched';
-    let badgeText;
-    if (lib.locality == 'Brooklyn') {
-	    badgeText = isMatched ? 'Matched Branch' : 'BPL Location'
-    } else {
-	    badgeText = isMatched ? 'Matched Branch' : 'NYPL Location';
-    };
+    const sysLookup = {
+	    'Brooklyn': 'BPL',
+	    'Queens': 'QPL'
+    }
+    const libSys = sysLookup[lib.locality] || 'NYPL'
+    const badgeText = isMatched ? 'Matched Branch' : `${libSys} Location`
+    ;
 
     return `
       <div class="popup-card">
@@ -271,7 +272,7 @@
           <div>${escapeHtml(lib.locality)}, NY <span class="popup-postal">${escapeHtml(lib.postal_code)}</span></div>
         </div>
         <a href="${escapeHtml(lib.fullUrl)}" target="_blank" rel="noopener noreferrer" class="popup-link">
-          Visit NYPL Page &rarr;
+          Visit ${libSys} Page &rarr;
         </a>
       </div>
     `;
