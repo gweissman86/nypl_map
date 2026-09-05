@@ -255,7 +255,12 @@
    */
   function buildPopupHtml(lib, isMatched) {
     const badgeClass = isMatched ? 'badge-matched' : 'badge-unmatched';
-    const badgeText = isMatched ? 'Matched Branch' : 'NYPL Location';
+    let badgeText;
+    if (lib.locality == 'Brooklyn') {
+	    badgeText = isMatched ? 'Matched Branch' : 'BPL Location'
+    } else {
+	    badgeText = isMatched ? 'Matched Branch' : 'NYPL Location';
+    };
 
     return `
       <div class="popup-card">
