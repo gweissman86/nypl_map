@@ -26,7 +26,9 @@
     libraries: [],
     map: null,
     markersMap: new Map(), // libId -> { library, marker }
-    matchedLibraries: []
+    matchedLibraries: [],
+    userLocation: null, // { lat, lng } if permission granted
+    userMarker: null
   };
 
   // DOM Elements
@@ -35,6 +37,7 @@
     findBtn: document.getElementById('find-btn'),
     sampleBtn: document.getElementById('sample-btn'),
     resetBtn: document.getElementById('reset-btn'),
+    locateBtn: document.getElementById('locate-btn'),
     resultsPanel: document.getElementById('results-panel'),
     statusBadge: document.getElementById('status-badge'),
     matchedTags: document.getElementById('matched-tags'),
@@ -225,6 +228,7 @@
     }).addTo(state.map);
 
     plotInitialMarkers();
+    requestUserLocation(false);
   }
 
   /**
@@ -251,17 +255,36 @@
   }
 
   /**
+   * Build Google Maps directions URL (walking or bicycling)
+   * If user location is enabled, starting point is user location.
+   * Otherwise, starting location is left blank.
+   */
+  function buildDirectionsUrl(destLat, destLng, mode = 'walking') {
+    const baseUrl = 'https://www.google.com/maps/dir/?api=1';
+    const destParam = `destination=${destLat},${destLng}`;
+    const modeParam = `travelmode=${mode}`;
+
+    if (state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number') {
+      const originParam = `origin=${state.userLocation.lat},${state.userLocation.lng}`;
+      return `${baseUrl}&${originParam}&${destParam}&${modeParam}`;
+    }
+
+    return `${baseUrl}&${destParam}&${modeParam}`;
+  }
+
+  /**
    * Generate Leaflet Popup Content HTML
    */
   function buildPopupHtml(lib, isMatched) {
     const badgeClass = isMatched ? 'badge-matched' : 'badge-unmatched';
     const sysLookup = {
-	    'Brooklyn': 'BPL',
-	    'Queens': 'QPL'
-    }
-    const libSys = sysLookup[lib.locality] || 'NYPL'
-    const badgeText = isMatched ? 'Matched Branch' : `${libSys} Location`
-    ;
+      'Brooklyn': 'BPL',
+      'Queens': 'QPL'
+    };
+    const libSys = sysLookup[lib.locality] || 'NYPL';
+    const badgeText = isMatched ? 'Matched Branch' : `${libSys} Location`;
+    const walkingDirectionsUrl = buildDirectionsUrl(lib.lat, lib.lng, 'walking');
+    const bikingDirectionsUrl = buildDirectionsUrl(lib.lat, lib.lng, 'bicycling');
 
     return `
       <div class="popup-card">
@@ -271,11 +294,114 @@
           <div class="popup-address">${escapeHtml(lib.address_line1)}</div>
           <div>${escapeHtml(lib.locality)}, NY <span class="popup-postal">${escapeHtml(lib.postal_code)}</span></div>
         </div>
-        <a href="${escapeHtml(lib.fullUrl)}" target="_blank" rel="noopener noreferrer" class="popup-link">
-          Visit ${libSys} Page &rarr;
-        </a>
+        <div class="popup-actions">
+          <a href="${escapeHtml(lib.fullUrl)}" target="_blank" rel="noopener noreferrer" class="popup-link">
+            Visit ${libSys} Page &rarr;
+          </a>
+          <a href="${escapeHtml(walkingDirectionsUrl)}" target="_blank" rel="noopener noreferrer" class="popup-directions-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="13.5" cy="4" r="1.5"></circle>
+              <path d="M13 8.5L9.5 12l2.5 4.5-2.5 5.5"></path>
+              <path d="M8 12.5l-3.5 2.5"></path>
+              <path d="M14.5 10l3.5 3.5-2 4.5"></path>
+            </svg>
+            Walking Directions &rarr;
+          </a>
+          <a href="${escapeHtml(bikingDirectionsUrl)}" target="_blank" rel="noopener noreferrer" class="popup-directions-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="5.5" cy="17.5" r="3.5"></circle>
+              <circle cx="18.5" cy="17.5" r="3.5"></circle>
+              <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"></path>
+              <path d="M12 17.5V14l-3-3 4-3 2 3h3"></path>
+            </svg>
+            Biking Directions &rarr;
+          </a>
+        </div>
       </div>
     `;
+  }
+
+  /**
+   * Request Geolocation permission & get user position
+   */
+  function requestUserLocation(panToUser = false) {
+    if (!('geolocation' in navigator)) {
+      console.log('Geolocation is not supported by this browser.');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        state.userLocation = { lat, lng };
+
+        updateUserLocationMarker(lat, lng);
+        updateAllMarkerPopups();
+
+        if (panToUser && state.map) {
+          state.map.setView([lat, lng], 14, { animate: true });
+        }
+      },
+      (error) => {
+        console.warn('Geolocation access denied or failed:', error.message);
+        if (panToUser) {
+          alert('Could not access location. Please ensure location permissions are enabled in your browser.');
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000
+      }
+    );
+  }
+
+  /**
+   * Render or update user location marker dot on map
+   */
+  function updateUserLocationMarker(lat, lng) {
+    if (!state.map) return;
+
+    if (state.userMarker) {
+      state.userMarker.setLatLng([lat, lng]);
+    } else {
+      const userIcon = L.divIcon({
+        className: 'user-location-custom-marker',
+        html: `
+          <div class="user-location-pin">
+            <div class="user-location-pulse"></div>
+            <div class="user-location-dot"></div>
+          </div>
+        `,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -12]
+      });
+
+      state.userMarker = L.marker([lat, lng], {
+        icon: userIcon,
+        title: 'Your Location',
+        zIndexOffset: 2000
+      }).addTo(state.map);
+
+      state.userMarker.bindPopup(`
+        <div class="popup-card">
+          <span class="popup-badge badge-matched" style="background: rgba(59,130,246,0.2); color: #60a5fa; border-color: rgba(59,130,246,0.4);">Your Location</span>
+          <h3 class="popup-title">Current Location</h3>
+          <div class="popup-info">Latitude: ${lat.toFixed(4)}, Longitude: ${lng.toFixed(4)}</div>
+        </div>
+      `);
+    }
+  }
+
+  /**
+   * Update popups of all library markers on map
+   */
+  function updateAllMarkerPopups() {
+    state.markersMap.forEach(({ library, marker, isMatched }) => {
+      marker.setPopupContent(buildPopupHtml(library, isMatched));
+    });
   }
 
   /**
@@ -569,6 +695,9 @@ Available | 3 3333 55555 6666 | Book`;
     DOM.findBtn.addEventListener('click', handleFindLibraries);
     DOM.resetBtn.addEventListener('click', handleReset);
     DOM.sampleBtn.addEventListener('click', handleLoadSample);
+    if (DOM.locateBtn) {
+      DOM.locateBtn.addEventListener('click', () => requestUserLocation(true));
+    }
   }
 
   /**

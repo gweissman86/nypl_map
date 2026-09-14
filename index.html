@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="NYPL Holdings Library Finder - Parse raw catalog holdings text and highlight matching New York Public Library branches on an interactive NYC map." />
-  <title>NYPL Holdings Library Finder</title>
+  <meta name="description" content="NYC Library Holdings Mapper - Parse raw catalog holdings text and highlight matching NYPL, BPL and QPL branches on an interactive NYC map." />
+  <title>NYC Library Holdings Mapper</title>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -27,9 +27,9 @@
         </svg>
         NYC Library Branch Finder
       </div>
-      <h1>NYPL Holdings Library Finder</h1>
+      <h1>NYC Library Holdings Mapper</h1>
       <p class="header-subtitle">
-        Paste raw library catalog holdings text below. The app will evaluate each line to extract branch names and highlight matching New York Public Library locations on the map.
+        Paste raw library catalog holdings text below. The app will evaluate each line to extract branch names and highlight matching NYPL, BPL and QPL locations on the map.
       </p>
     </header>
 
@@ -124,13 +124,28 @@
             </svg>
             NYC Libraries Interactive Map
           </div>
-          <div class="map-legend">
-            <span class="legend-item">
-              <span class="legend-dot green"></span> Matched
-            </span>
-            <span class="legend-item">
-              <span class="legend-dot red"></span> Library Branch
-            </span>
+          <div class="map-controls-right">
+            <button id="locate-btn" class="btn-locate" type="button" title="Center on your location">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="2" x2="12" y2="6"></line>
+                <line x1="12" y1="18" x2="12" y2="22"></line>
+                <line x1="2" y1="12" x2="6" y2="12"></line>
+                <line x1="18" y1="12" x2="22" y2="12"></line>
+              </svg>
+              My Location
+            </button>
+            <div class="map-legend">
+              <span class="legend-item">
+                <span class="legend-dot blue"></span> Your Location
+              </span>
+              <span class="legend-item">
+                <span class="legend-dot green"></span> Matched
+              </span>
+              <span class="legend-item">
+                <span class="legend-dot red"></span> Library Branch
+              </span>
+            </div>
           </div>
         </div>
 

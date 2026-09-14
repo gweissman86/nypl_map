@@ -384,6 +384,40 @@ body {
   border-radius: 50%;
 }
 
+.map-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.btn-locate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #60a5fa;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-locate:hover {
+  background: rgba(59, 130, 246, 0.28);
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.6);
+  transform: translateY(-1px);
+}
+
+.legend-dot.blue {
+  background: #3b82f6;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+}
+
 .legend-dot.red {
   background: var(--primary-red);
   box-shadow: 0 0 8px var(--primary-red-glow);
@@ -473,6 +507,13 @@ body {
   font-size: 0.8rem;
 }
 
+.popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .popup-link {
   display: inline-flex;
   align-items: center;
@@ -489,7 +530,23 @@ body {
   text-decoration: underline;
 }
 
-/* Custom Marker Pins */
+.popup-directions-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #38bdf8;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.popup-directions-link:hover {
+  color: #7dd3fc;
+  text-decoration: underline;
+}
+
+/* Custom Library Marker Pins */
 .custom-pin {
   display: flex;
   align-items: center;
@@ -535,6 +592,51 @@ body {
   }
   100% {
     transform: translate(-50%, -50%) scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* Custom User Location Marker Pin */
+.user-location-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.user-location-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #3b82f6;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.9);
+  z-index: 2;
+}
+
+.user-location-pulse {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.4);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation: userPulse 2s infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes userPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
     opacity: 0;
   }
 }
