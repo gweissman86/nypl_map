@@ -337,6 +337,18 @@ body {
   border-color: #34d399;
 }
 
+.tag-walk-badge.rank-2 {
+  background: rgba(6, 182, 212, 0.18);
+  border-color: rgba(6, 182, 212, 0.45);
+  color: #67e8f9;
+}
+
+.tag-walk-badge.rank-3 {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(168, 85, 247, 0.45);
+  color: #d8b4fe;
+}
+
 .branch-tag .tag-dot {
   width: 8px;
   height: 8px;
@@ -476,8 +488,9 @@ body {
 }
 
 .legend-line.route-green {
-  background: #10b981;
+  background: linear-gradient(90deg, #10b981 0% 33%, #06b6d4 33% 66%, #a855f7 66% 100%);
   box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+  width: 24px;
 }
 
 .legend-route-item {
