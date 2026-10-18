@@ -212,7 +212,7 @@ try {
         // 3. Sequentially fetch detailed GeoJSON routes (/v2/directions/foot-walking/geojson)
         //    ONLY for those top 3 libraries.
         // =========================================================================
-        $matrixUrl = 'https://api.openrouteservice.org/v2/matrix/foot-walking';
+        $matrixUrl = 'https://api.heigit.org/openrouteservice/v2/matrix/foot-walking';
 
         $locations = [$userOrsCoord];
         $destinations = [];
@@ -279,7 +279,7 @@ try {
         $top3Candidates = array_slice($rankedLibraries, 0, 3);
         $otherCandidates = array_slice($rankedLibraries, 3);
 
-        $directionsUrl = 'https://api.openrouteservice.org/v2/directions/foot-walking/geojson';
+        $directionsUrl = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
         $top3WithRoutes = [];
 
         // Fetch detailed GeoJSON routes ONLY for the top 3 libraries

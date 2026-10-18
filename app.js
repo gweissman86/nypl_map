@@ -822,52 +822,46 @@
   /**
    * Draw Walking Route Polyline on Leaflet Map
    */
-  function drawWalkingRoute(libId) {
+  function drawWalkingRoute() {
     if (!state.map || !state.userLocation) return;
     if (!state.routeLayersGroup) {
       state.routeLayersGroup = L.featureGroup().addTo(state.map);
     }
     state.routeLayersGroup.clearLayers();
 
-    state.activeRouteLibId = libId;
-    const routeInfo = state.calculatedRoutes.get(libId);
-    const targetLib = state.libraries.find(l => l.id === libId);
-    if (!targetLib) return;
+    // Iterate over all calculated routes and draw each
+    state.calculatedRoutes.forEach((routeInfo, libId) => {
+      const targetLib = state.libraries.find(l => l.id === libId);
+      if (!targetLib) return;
+      const uLat = state.userLocation.lat;
+      const uLng = state.userLocation.lng;
 
-    const uLat = state.userLocation.lat;
-    const uLng = state.userLocation.lng;
-
-    if (routeInfo && routeInfo.geojson) {
-      // Draw GeoJSON route polyline
-      const routeLayer = L.geoJSON(routeInfo.geojson, {
-        style: {
-          color: '#10b981',
-          weight: 5,
-          opacity: 0.9,
-          lineCap: 'round',
-          lineJoin: 'round'
-        }
-      });
-
-      const timeStr = formatDuration(routeInfo.duration);
-      if (timeStr) {
-        routeLayer.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}: ${timeStr} walk`, {
-          sticky: true
+      if (routeInfo && routeInfo.geojson) {
+        const routeLayer = L.geoJSON(routeInfo.geojson, {
+          style: {
+            color: '#10b981',
+            weight: 5,
+            opacity: 0.9,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }
         });
+        const timeStr = formatDuration(routeInfo.duration);
+        if (timeStr) {
+          routeLayer.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}: ${timeStr} walk`, { sticky: true });
+        }
+        routeLayer.addTo(state.routeLayersGroup);
+      } else {
+        const line = L.polyline([[uLat, uLng], [targetLib.lat, targetLib.lng]], {
+          color: '#10b981',
+          weight: 4,
+          dashArray: '6, 8',
+          opacity: 0.85
+        });
+        line.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}`, { sticky: true });
+        line.addTo(state.routeLayersGroup);
       }
-
-      routeLayer.addTo(state.routeLayersGroup);
-    } else {
-      // Direct polyline fallback
-      const line = L.polyline([[uLat, uLng], [targetLib.lat, targetLib.lng]], {
-        color: '#10b981',
-        weight: 4,
-        dashArray: '6, 8',
-        opacity: 0.85
-      });
-      line.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}`, { sticky: true });
-      line.addTo(state.routeLayersGroup);
-    }
+    });
 
     if (DOM.legendRoute) {
       DOM.legendRoute.style.display = 'inline-flex';
