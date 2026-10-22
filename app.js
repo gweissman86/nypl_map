@@ -828,6 +828,14 @@
       state.routeLayersGroup = L.featureGroup().addTo(state.map);
     }
     state.routeLayersGroup.clearLayers();
+    
+    // Define distinct color palette by rank
+    const rankColors = {
+      1: '#10b981', // Emerald Green (Closest / #1)
+      2: '#3b82f6', // Vibrant Blue (#2)
+      3: '#8b5cf6'  // Purple (#3)
+    };
+    const defaultColor = '#64748b'; // Slate gray for any remaining libraries
 
     // Iterate over all calculated routes and draw each
     state.calculatedRoutes.forEach((routeInfo, libId) => {
@@ -835,11 +843,14 @@
       if (!targetLib) return;
       const uLat = state.userLocation.lat;
       const uLng = state.userLocation.lng;
+      const rank = routeInfo.rank || 4;
+      console.log("rank",rank)
+      const routeColor = rankColors[rank] || defaultColor;
 
       if (routeInfo && routeInfo.geojson) {
         const routeLayer = L.geoJSON(routeInfo.geojson, {
           style: {
-            color: '#10b981',
+            color: routeColor,
             weight: 5,
             opacity: 0.9,
             lineCap: 'round',
