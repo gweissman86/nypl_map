@@ -1,9 +1,0 @@
-Please update the text parsing logic in `app.js` with a new approach:
-
-1. Instead of looking for lines above pipe symbols (`|`), iterate through every single line in the pasted text independently.
-2. For each line:
-   - Clean/trim whitespace (including non-breaking spaces `\u00a0`).
-   - Skip the line if it is empty, contains a pipe symbol (`|`), or contains "Home Library" (case-insensitive).
-   - Treat the remaining content of the line as a potential library name.
-3. Compare every valid line directly against the library names in `data.json` to find matches.
-4. Keep all other UI, map highlighting (red to green), matching list displays, and reset behavior completely intact.
