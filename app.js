@@ -11,6 +11,12 @@
   const DEFAULT_NYC_CENTER = [40.7128, -74.0060];
   const DEFAULT_ZOOM = 11;
   const NYPL_BASE_URL = 'https://www.nypl.org';
+  const NYC_BOUNDS = {
+    minLng: -74.27,
+    minLat: 40.49,
+    maxLng: -73.68,
+    maxLat: 40.92
+  };
 
   // Known branch aliases for enhanced matching
   const BRANCH_ALIASES = {
@@ -28,14 +34,28 @@
     map: null,
     markersMap: new Map(), // libId -> { library, marker, isMatched }
     matchedLibraries: [],
-    userLocation: null, // { lat, lng } if permission granted
-    userMarker: null,
+    deviceLocation: null, // { lat, lng } actual GPS coordinates
+    customLocation: null, // { lat, lng } custom origin chosen by clicking map
+    activeLocation: null, // { lat, lng } active origin for directions (must be in NYC)
+    isOutsideNYC: false, // true if device location is outside NYC limits
+    userMarker: null, // Leaflet marker for GPS location
+    customMarker: null, // Leaflet marker for custom clicked origin
     routeLayersGroup: null, // FeatureGroup for route polyline layers
     calculatedRoutes: new Map(), // libId -> { duration, distance, direct_miles, geojson, rank }
     mostWalkableLibId: null,
     activeRouteLibId: null,
     routingAbortController: null
   };
+
+  // Backward compatibility alias for userLocation
+  Object.defineProperty(state, 'userLocation', {
+    get() {
+      return this.activeLocation;
+    },
+    set(val) {
+      this.activeLocation = val;
+    }
+  });
 
   // DOM Elements
   const DOM = {
@@ -50,6 +70,11 @@
     warningMessage: document.getElementById('warning-message'),
     warningText: document.getElementById('warning-text'),
     legendRoute: document.getElementById('legend-route'),
+    legendUserItem: document.getElementById('legend-user-item'),
+    legendUserLabel: document.getElementById('legend-user-label'),
+    mapNoticeBanner: document.getElementById('map-notice-banner'),
+    mapNoticeText: document.getElementById('map-notice-text'),
+    mapNoticeActions: document.getElementById('map-notice-actions'),
     mapContainer: document.getElementById('map')
   };
 
@@ -90,6 +115,21 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
+  }
+
+  /**
+   * Helper: Check if coordinates are within NYC bounding box [-74.27, 40.49, -73.68, 40.92]
+   */
+  function isWithinNYC(lat, lng) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || isNaN(lat) || isNaN(lng)) {
+      return false;
+    }
+    return (
+      lng >= NYC_BOUNDS.minLng &&
+      lng <= NYC_BOUNDS.maxLng &&
+      lat >= NYC_BOUNDS.minLat &&
+      lat <= NYC_BOUNDS.maxLat
+    );
   }
 
   /**
@@ -166,6 +206,30 @@
     const htmlContent = `
       <div class="custom-pin ${colorClass}">
         ${extraHtml}
+        <svg class="pin-svg" viewBox="0 0 24 24" width="28" height="36" fill="currentColor">
+          <path d="${svgPath}"/>
+        </svg>
+      </div>
+    `;
+
+    return L.divIcon({
+      className: 'custom-leaflet-marker',
+      html: htmlContent,
+      iconSize: [28, 36],
+      iconAnchor: [14, 36],
+      popupAnchor: [0, -36]
+    });
+  }
+
+  /**
+   * Create SVG Map Pin Icon for Custom Starting Point
+   */
+  function createCustomOriginIcon() {
+    const svgPath = 'M12 0C7.58 0 4 3.58 4 8c0 5.25 7 13 8 16 1-3 8-10.75 8-16 0-4.42-3.58-8-8-8zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z';
+    const htmlContent = `
+      <div class="custom-pin pin-origin">
+        <div class="origin-badge-pill">Start</div>
+        <div class="origin-pulse-ring"></div>
         <svg class="pin-svg" viewBox="0 0 24 24" width="28" height="36" fill="currentColor">
           <path d="${svgPath}"/>
         </svg>
@@ -337,8 +401,8 @@
     const destParam = `destination=${destLat},${destLng}`;
     const modeParam = `travelmode=${mode}`;
 
-    if (state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number') {
-      const originParam = `origin=${state.userLocation.lat},${state.userLocation.lng}`;
+    if (state.activeLocation && typeof state.activeLocation.lat === 'number' && typeof state.activeLocation.lng === 'number') {
+      const originParam = `origin=${state.activeLocation.lat},${state.activeLocation.lng}`;
       return `${baseUrl}&${originParam}&${destParam}&${modeParam}`;
     }
 
@@ -349,7 +413,7 @@
    * Generate Leaflet Popup Content HTML
    */
   function buildPopupHtml(lib, isMatched) {
-    const isClosest = isMatched && (state.mostWalkableLibId === lib.id);
+    const isClosest = isMatched && state.activeLocation && (state.mostWalkableLibId === lib.id);
     let badgeClass = isMatched ? 'badge-matched' : 'badge-unmatched';
     const sysLookup = {
       'Brooklyn': 'BPL',
@@ -366,7 +430,7 @@
 
     let routeBadgeHtml = '';
     const routeInfo = state.calculatedRoutes.get(lib.id);
-    if (routeInfo && isMatched) {
+    if (routeInfo && isMatched && state.activeLocation) {
       if (routeInfo.duration) {
         const timeStr = formatDuration(routeInfo.duration);
         const distStr = formatDistance(routeInfo.distance);
@@ -421,6 +485,45 @@
   }
 
   /**
+   * Update the subtle notice banner above the map
+   */
+  function updateNoticeBanner(type = null, customText = null) {
+    if (!DOM.mapNoticeBanner) return;
+
+    if (!type) {
+      DOM.mapNoticeBanner.className = 'map-notice-banner hidden';
+      if (DOM.mapNoticeText) DOM.mapNoticeText.textContent = '';
+      if (DOM.mapNoticeActions) DOM.mapNoticeActions.innerHTML = '';
+      return;
+    }
+
+    if (type === 'out-of-city') {
+      DOM.mapNoticeBanner.className = 'map-notice-banner notice-out-of-city';
+      if (DOM.mapNoticeText) {
+        DOM.mapNoticeText.textContent = customText || "You are outside New York City, so directions are not shown. Click any point on the map to calculate directions from there.";
+      }
+      if (DOM.mapNoticeActions) DOM.mapNoticeActions.innerHTML = '';
+    } else if (type === 'custom-origin') {
+      DOM.mapNoticeBanner.className = 'map-notice-banner notice-custom-origin';
+      if (DOM.mapNoticeText) {
+        DOM.mapNoticeText.textContent = customText || 'Calculating directions from selected starting point.';
+      }
+      const resetLabel = state.deviceLocation ? 'Reset to Original Location' : 'Clear Starting Point';
+      if (DOM.mapNoticeActions) {
+        DOM.mapNoticeActions.innerHTML = `
+          <button id="btn-banner-reset-origin" class="btn-notice-action" type="button">
+            ${escapeHtml(resetLabel)}
+          </button>
+        `;
+        const bannerResetBtn = document.getElementById('btn-banner-reset-origin');
+        if (bannerResetBtn) {
+          bannerResetBtn.addEventListener('click', resetToOriginalLocation);
+        }
+      }
+    }
+  }
+
+  /**
    * Request Geolocation permission & get user position
    */
   function requestUserLocation(panToUser = false) {
@@ -433,18 +536,46 @@
       (position) => {
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
-        state.userLocation = { lat, lng };
+        state.deviceLocation = { lat, lng };
 
-        updateUserLocationMarker(lat, lng);
-        updateAllMarkerPopups();
+        const inNYC = isWithinNYC(lat, lng);
+        state.isOutsideNYC = !inNYC;
 
-        if (panToUser && state.map) {
-          state.map.setView([lat, lng], 14, { animate: true });
+        // If user has already chosen a custom starting point on the map, do not override
+        if (state.customLocation) {
+          return;
         }
 
-        // If matched libraries are already displayed, calculate walking routes
-        if (state.matchedLibraries.length > 0 && state.calculatedRoutes.size === 0) {
-          calculateWalkingRoutes(state.matchedLibraries);
+        if (inNYC) {
+          state.activeLocation = state.deviceLocation;
+          updateUserLocationMarker(lat, lng);
+          updateNoticeBanner(null);
+          updateAllMarkerPopups();
+
+          if (panToUser && state.map) {
+            state.map.setView([lat, lng], 14, { animate: true });
+          }
+
+          // If matched libraries are already displayed, calculate walking routes
+          if (state.matchedLibraries.length > 0 && state.calculatedRoutes.size === 0) {
+            calculateWalkingRoutes(state.matchedLibraries);
+          }
+        } else {
+          // Outside NYC city limits: do not show directions, only display normal map of libraries
+          state.activeLocation = null;
+          if (state.userMarker && state.map) {
+            state.map.removeLayer(state.userMarker);
+            state.userMarker = null;
+          }
+          clearWalkingRoutes();
+          updateNoticeBanner('out-of-city');
+          updateAllMarkerPopups();
+          updateResultsUIWithRoutes();
+
+          if (panToUser && state.map) {
+            // Keep map framed on NYC libraries
+            state.map.setView(DEFAULT_NYC_CENTER, DEFAULT_ZOOM, { animate: true });
+          }
         }
       },
       (error) => {
@@ -466,6 +597,14 @@
    */
   function updateUserLocationMarker(lat, lng) {
     if (!state.map) return;
+
+    if (!isWithinNYC(lat, lng)) {
+      if (state.userMarker) {
+        state.map.removeLayer(state.userMarker);
+        state.userMarker = null;
+      }
+      return;
+    }
 
     if (state.userMarker) {
       state.userMarker.setLatLng([lat, lng]);
@@ -497,6 +636,228 @@
         </div>
       `);
     }
+  }
+
+  /**
+   * Set custom starting point from clicked map point
+   */
+  function setCustomLocation(lat, lng) {
+    state.customLocation = { lat, lng };
+    state.activeLocation = state.customLocation;
+
+    // Update or create custom origin marker
+    if (state.customMarker) {
+      state.customMarker.setLatLng([lat, lng]);
+    } else {
+      state.customMarker = L.marker([lat, lng], {
+        icon: createCustomOriginIcon(),
+        title: 'Starting Point',
+        zIndexOffset: 2500
+      }).addTo(state.map);
+    }
+
+    state.customMarker.bindPopup(buildCustomOriginPopupHtml(lat, lng));
+
+    state.customMarker.off('popupopen');
+    state.customMarker.on('popupopen', () => {
+      const resetBtn = document.getElementById('btn-marker-reset');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          state.map.closePopup();
+          resetToOriginalLocation();
+        });
+      }
+    });
+
+    // Update legend
+    if (DOM.legendUserLabel) {
+      DOM.legendUserLabel.textContent = 'Starting Point';
+    }
+
+    // Update notice banner
+    updateNoticeBanner('custom-origin', `Calculating directions from selected starting point (${lat.toFixed(4)}, ${lng.toFixed(4)}).`);
+
+    // Update all library popups with new origin
+    updateAllMarkerPopups();
+
+    // Recalculate routes if libraries matched
+    if (state.matchedLibraries.length > 0) {
+      calculateWalkingRoutes(state.matchedLibraries);
+    } else {
+      updateResultsUIWithRoutes();
+    }
+  }
+
+  /**
+   * Build HTML for Custom Starting Point Marker Popup
+   */
+  function buildCustomOriginPopupHtml(lat, lng) {
+    const canReset = !!state.deviceLocation;
+    const resetLabel = canReset ? 'Reset to Original Location' : 'Clear Starting Point';
+    return `
+      <div class="popup-card">
+        <span class="popup-badge badge-matched" style="background: rgba(99,102,241,0.2); color: #a5b4fc; border-color: rgba(99,102,241,0.4);">
+          Custom Starting Point
+        </span>
+        <h3 class="popup-title">Starting Point</h3>
+        <div class="popup-info">
+          Directions to matched libraries are calculated from this point.<br>
+          <span style="font-size: 0.8rem; color: #94a3b8;">Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}</span>
+        </div>
+        <div class="popup-actions" style="margin-top: 10px;">
+          <button id="btn-marker-reset" class="btn btn-secondary btn-sm" type="button" style="width: 100%; justify-content: center; font-size: 0.8rem; padding: 7px 12px;">
+            ${escapeHtml(resetLabel)}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Reset starting point back to original user device location
+   */
+  function resetToOriginalLocation() {
+    state.customLocation = null;
+
+    if (state.customMarker) {
+      state.map.removeLayer(state.customMarker);
+      state.customMarker = null;
+    }
+
+    if (DOM.legendUserLabel) {
+      DOM.legendUserLabel.textContent = 'Your Location';
+    }
+
+    if (state.deviceLocation && isWithinNYC(state.deviceLocation.lat, state.deviceLocation.lng)) {
+      state.activeLocation = state.deviceLocation;
+      updateNoticeBanner(null);
+      updateAllMarkerPopups();
+      if (state.matchedLibraries.length > 0) {
+        calculateWalkingRoutes(state.matchedLibraries);
+      } else {
+        clearWalkingRoutes();
+        updateResultsUIWithRoutes();
+        updateMapMarkers([], null);
+      }
+    } else if (state.deviceLocation && !isWithinNYC(state.deviceLocation.lat, state.deviceLocation.lng)) {
+      state.activeLocation = null;
+      clearWalkingRoutes();
+      updateNoticeBanner('out-of-city');
+      updateAllMarkerPopups();
+      updateMapMarkers(state.matchedLibraries, null);
+      updateResultsUIWithRoutes();
+    } else {
+      state.activeLocation = null;
+      clearWalkingRoutes();
+      updateNoticeBanner(null);
+      updateAllMarkerPopups();
+      updateMapMarkers(state.matchedLibraries, null);
+      updateResultsUIWithRoutes();
+    }
+  }
+
+  /**
+   * Clear active walking routes and calculated route state
+   */
+  function clearWalkingRoutes() {
+    if (state.routingAbortController) {
+      state.routingAbortController.abort();
+    }
+    if (state.routeLayersGroup) {
+      state.routeLayersGroup.clearLayers();
+    }
+    state.calculatedRoutes.clear();
+    state.mostWalkableLibId = null;
+    state.activeRouteLibId = null;
+    if (DOM.legendRoute) {
+      DOM.legendRoute.style.display = 'none';
+    }
+  }
+
+  /**
+   * Handle map click event to choose custom starting point
+   */
+  function handleMapClick(e) {
+    if (!e || !e.latlng) return;
+
+    // Ignore clicks on markers, popups, or map controls
+    if (e.originalEvent && e.originalEvent._stopped) return;
+    if (e.originalEvent && e.originalEvent.target) {
+      if (e.originalEvent.target.closest('.leaflet-marker-icon, .leaflet-popup, .leaflet-control')) {
+        return;
+      }
+    }
+
+    const lat = e.latlng.lat;
+    const lng = e.latlng.lng;
+
+    if (!isWithinNYC(lat, lng)) {
+      L.popup({ offset: [0, -10] })
+        .setLatLng(e.latlng)
+        .setContent(`
+          <div class="popup-card">
+            <span class="popup-badge badge-unmatched">Outside NYC</span>
+            <h3 class="popup-title">Outside NYC Limits</h3>
+            <div class="popup-info">
+              Selected point is outside New York City limits.<br>Directions are only available within NYC.
+            </div>
+          </div>
+        `)
+        .openOn(state.map);
+      return;
+    }
+
+    const canReset = !!(state.customLocation || state.deviceLocation);
+    const resetLabel = state.deviceLocation ? 'Reset to Original Location' : 'Clear Starting Point';
+
+    const popupEl = document.createElement('div');
+    popupEl.className = 'popup-card origin-select-popup';
+    popupEl.innerHTML = `
+      <span class="popup-badge badge-matched" style="background: rgba(99,102,241,0.2); color: #a5b4fc; border-color: rgba(99,102,241,0.4);">
+        Selected Point
+      </span>
+      <h3 class="popup-title">Set Starting Point</h3>
+      <div class="popup-info">
+        <div>Coordinates: <strong>${lat.toFixed(4)}, ${lng.toFixed(4)}</strong></div>
+        <div style="font-size: 0.8rem; color: #94a3b8; margin-top: 4px;">Calculate walking directions from here to matched libraries.</div>
+      </div>
+      <div class="popup-actions" style="margin-top: 10px;">
+        <button id="btn-calc-from-point" class="btn btn-primary btn-sm" type="button" style="width: 100%; justify-content: center; font-size: 0.85rem; padding: 8px 12px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+          </svg>
+          Calculate Directions From Here
+        </button>
+        ${canReset ? `
+          <button id="btn-popup-reset-origin" class="btn btn-secondary btn-sm" type="button" style="width: 100%; justify-content: center; font-size: 0.8rem; padding: 6px 12px; margin-top: 4px;">
+            ${escapeHtml(resetLabel)}
+          </button>
+        ` : ''}
+      </div>
+    `;
+
+    const clickPopup = L.popup({ offset: [0, -10] })
+      .setLatLng(e.latlng)
+      .setContent(popupEl)
+      .openOn(state.map);
+
+    setTimeout(() => {
+      const calcBtn = document.getElementById('btn-calc-from-point');
+      if (calcBtn) {
+        calcBtn.addEventListener('click', () => {
+          state.map.closePopup(clickPopup);
+          setCustomLocation(lat, lng);
+        });
+      }
+
+      const resetBtn = document.getElementById('btn-popup-reset-origin');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          state.map.closePopup(clickPopup);
+          resetToOriginalLocation();
+        });
+      }
+    }, 50);
   }
 
   /**
@@ -637,11 +998,11 @@
       }
     });
 
-    // Fit map bounds to frame matched green markers (and user location if available)
+    // Fit map bounds to frame matched green markers (and active origin if in NYC)
     if (matchedBounds.length > 0) {
       const allBounds = [...matchedBounds];
-      if (state.userLocation && state.userLocation.lat && state.userLocation.lng) {
-        allBounds.push([state.userLocation.lat, state.userLocation.lng]);
+      if (state.activeLocation && isWithinNYC(state.activeLocation.lat, state.activeLocation.lng)) {
+        allBounds.push([state.activeLocation.lat, state.activeLocation.lng]);
       }
 
       if (allBounds.length === 1) {
@@ -661,7 +1022,7 @@
    * Calculate Walking Routes for Matched Libraries
    */
   async function calculateWalkingRoutes(matchedLibraries) {
-    if (!state.userLocation || !matchedLibraries || matchedLibraries.length === 0) {
+    if (!state.activeLocation || !isWithinNYC(state.activeLocation.lat, state.activeLocation.lng) || !matchedLibraries || matchedLibraries.length === 0) {
       return;
     }
 
@@ -671,8 +1032,8 @@
     state.routingAbortController = new AbortController();
     const signal = state.routingAbortController.signal;
 
-    const uLat = state.userLocation.lat;
-    const uLng = state.userLocation.lng;
+    const uLat = state.activeLocation.lat;
+    const uLng = state.activeLocation.lng;
 
     // 1. Compute straight-line distances first for instantaneous feedback
     const ranked = matchedLibraries.map(lib => {
@@ -823,7 +1184,7 @@
    * Draw Walking Route Polyline on Leaflet Map
    */
   function drawWalkingRoute() {
-    if (!state.map || !state.userLocation) return;
+    if (!state.map || !state.activeLocation || !isWithinNYC(state.activeLocation.lat, state.activeLocation.lng)) return;
     if (!state.routeLayersGroup) {
       state.routeLayersGroup = L.featureGroup().addTo(state.map);
     }
@@ -841,10 +1202,9 @@
     state.calculatedRoutes.forEach((routeInfo, libId) => {
       const targetLib = state.libraries.find(l => l.id === libId);
       if (!targetLib) return;
-      const uLat = state.userLocation.lat;
-      const uLng = state.userLocation.lng;
+      const uLat = state.activeLocation.lat;
+      const uLng = state.activeLocation.lng;
       const rank = routeInfo.rank || 4;
-      console.log("rank",rank)
       const routeColor = rankColors[rank] || defaultColor;
 
       if (routeInfo && routeInfo.geojson) {
@@ -935,8 +1295,8 @@
     // Render Tags with subtle walk indicators
     DOM.matchedTags.innerHTML = state.matchedLibraries
       .map(lib => {
-        const isClosest = state.mostWalkableLibId === lib.id;
-        const route = state.calculatedRoutes.get(lib.id);
+        const isClosest = state.activeLocation && (state.mostWalkableLibId === lib.id);
+        const route = state.activeLocation ? state.calculatedRoutes.get(lib.id) : null;
         let badgeHtml = '';
 
         if (route) {
@@ -965,23 +1325,25 @@
         const libId = tagBtn.getAttribute('data-lib-id');
         const record = state.markersMap.get(libId);
         if (record) {
-          drawWalkingRoute(libId);
+          if (state.activeLocation) {
+            drawWalkingRoute(libId);
+          }
           state.map.setView([record.library.lat, record.library.lng], 15, { animate: true });
           record.marker.openPopup();
         }
       });
     });
 
-    // Subtly append closest branch summary to status badge if available
-    if (state.mostWalkableLibId) {
+    // Subtly append closest branch summary to status badge if available and active origin is set
+    const existingNote = DOM.statusBadge.querySelector('.status-walkable-note');
+    if (existingNote) {
+      existingNote.remove();
+    }
+    if (state.activeLocation && state.mostWalkableLibId) {
       const closestLib = state.libraries.find(l => l.id === state.mostWalkableLibId);
       const route = state.calculatedRoutes.get(state.mostWalkableLibId);
       if (closestLib && route) {
         const timeStr = formatDuration(route.duration);
-        const existingNote = DOM.statusBadge.querySelector('.status-walkable-note');
-        if (existingNote) {
-          existingNote.remove();
-        }
         const noteEl = document.createElement('span');
         noteEl.className = 'status-walkable-note';
         noteEl.innerHTML = `Closest: <strong>${escapeHtml(closestLib.name)}</strong>${timeStr ? ` (~${timeStr} walk)` : ''}`;
@@ -1000,15 +1362,10 @@
     DOM.warningMessage.classList.add('hidden');
 
     state.matchedLibraries = [];
-    state.calculatedRoutes.clear();
-    state.mostWalkableLibId = null;
-    state.activeRouteLibId = null;
+    clearWalkingRoutes();
 
-    if (state.routeLayersGroup) {
-      state.routeLayersGroup.clearLayers();
-    }
-    if (DOM.legendRoute) {
-      DOM.legendRoute.style.display = 'none';
+    if (state.customLocation) {
+      resetToOriginalLocation();
     }
 
     // Revert map markers to Red
@@ -1037,10 +1394,7 @@
     state.matchedLibraries = matchedLibraries;
 
     // Reset previous routes
-    if (state.routeLayersGroup) state.routeLayersGroup.clearLayers();
-    state.calculatedRoutes.clear();
-    state.mostWalkableLibId = null;
-    if (DOM.legendRoute) DOM.legendRoute.style.display = 'none';
+    clearWalkingRoutes();
 
     // Update UI Status Panel
     updateResultsUI(candidates, matchedLibraries);
@@ -1048,11 +1402,11 @@
     // Update Leaflet Map Markers & Framing
     updateMapMarkers(matchedLibraries, null);
 
-    // Calculate walking routes if user location is available
+    // Calculate walking routes if active origin in NYC is available
     if (matchedLibraries.length > 0) {
-      if (state.userLocation) {
+      if (state.activeLocation && isWithinNYC(state.activeLocation.lat, state.activeLocation.lng)) {
         calculateWalkingRoutes(matchedLibraries);
-      } else {
+      } else if (!state.deviceLocation && !state.customLocation) {
         requestUserLocation(false);
       }
     }
@@ -1088,7 +1442,15 @@ Available | 3 3333 55555 6666 | Book`;
     DOM.resetBtn.addEventListener('click', handleReset);
     DOM.sampleBtn.addEventListener('click', handleLoadSample);
     if (DOM.locateBtn) {
-      DOM.locateBtn.addEventListener('click', () => requestUserLocation(true));
+      DOM.locateBtn.addEventListener('click', () => {
+        if (state.customLocation) {
+          resetToOriginalLocation();
+        }
+        requestUserLocation(true);
+      });
+    }
+    if (state.map) {
+      state.map.on('click', handleMapClick);
     }
     window.addEventListener('resize', () => {
       if (state.map) state.map.invalidateSize();

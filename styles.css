@@ -235,6 +235,11 @@ body {
   transform: translateY(-2px);
 }
 
+.btn-sm {
+  padding: 8px 16px;
+  font-size: 0.85rem;
+}
+
 /* Results / Status Panel */
 .results-panel {
   display: flex;
@@ -415,6 +420,20 @@ body {
   align-items: center;
   gap: 8px;
   color: var(--text-main);
+  flex-wrap: wrap;
+}
+
+.map-header-hint {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-weight: 400;
+  margin-left: 2px;
+}
+
+@media (max-width: 900px) {
+  .map-header-hint {
+    display: none;
+  }
 }
 
 .map-legend {
@@ -480,6 +499,11 @@ body {
   box-shadow: 0 0 8px var(--matched-green-glow);
 }
 
+.legend-dot.indigo {
+  background: var(--accent-indigo);
+  box-shadow: 0 0 8px var(--accent-indigo-glow);
+}
+
 .legend-line {
   display: inline-block;
   width: 18px;
@@ -497,6 +521,84 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Subtle Location Notice Banner */
+.map-notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--panel-border);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  transition: all 0.25s ease;
+  animation: noticeFadeIn 0.3s ease-out;
+}
+
+@keyframes noticeFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.map-notice-banner.hidden {
+  display: none;
+}
+
+.map-notice-banner.notice-out-of-city {
+  background: rgba(30, 41, 59, 0.9);
+  border-left: 4px solid var(--accent-indigo);
+  color: #cbd5e1;
+}
+
+.map-notice-banner.notice-custom-origin {
+  background: rgba(30, 41, 59, 0.9);
+  border-left: 4px solid var(--matched-green);
+  color: #e2e8f0;
+}
+
+.map-notice-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.map-notice-icon {
+  flex-shrink: 0;
+  color: #818cf8;
+}
+
+.notice-custom-origin .map-notice-icon {
+  color: #34d399;
+}
+
+.map-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-notice-action {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-notice-action:hover {
+  background: rgba(99, 102, 241, 0.25);
+  border-color: rgba(99, 102, 241, 0.6);
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 .map-container {
@@ -667,6 +769,46 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   pointer-events: none;
   z-index: 10;
+}
+
+/* Custom Origin Map Pin */
+.pin-origin .pin-svg {
+  color: #6366f1;
+}
+
+.pin-origin {
+  filter: drop-shadow(0 0 10px rgba(99, 102, 241, 0.9));
+}
+
+.origin-badge-pill {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #6366f1;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 10px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.origin-pulse-ring {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(99, 102, 241, 0.45);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation: pulse 2s infinite;
+  pointer-events: none;
 }
 
 .popup-route-badge {
