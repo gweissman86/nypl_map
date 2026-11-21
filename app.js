@@ -177,8 +177,25 @@
    */
   function formatDistance(meters) {
     if (typeof meters !== 'number' || isNaN(meters) || meters <= 0) return '';
-    const miles = (meters * 0.000621371).toFixed(1);
-    return `${miles} mi`;
+    const miles = meters * 0.000621371;
+    if (miles < 0.05) return '< 0.1 mi';
+    return `${miles.toFixed(1)} mi`;
+  }
+
+  /**
+   * Helper: Format route distance (from routeInfo object) to miles
+   */
+  function formatRouteDistance(routeInfo) {
+    if (!routeInfo) return '';
+    if (typeof routeInfo.distance === 'number' && !isNaN(routeInfo.distance) && routeInfo.distance > 0) {
+      return formatDistance(routeInfo.distance);
+    }
+    if (typeof routeInfo.direct_miles === 'number' && !isNaN(routeInfo.direct_miles) && routeInfo.direct_miles > 0) {
+      const miles = routeInfo.direct_miles;
+      if (miles < 0.05) return '< 0.1 mi';
+      return `${miles.toFixed(1)} mi`;
+    }
+    return '';
   }
 
   /**
@@ -431,12 +448,11 @@
     let routeBadgeHtml = '';
     const routeInfo = state.calculatedRoutes.get(lib.id);
     if (routeInfo && isMatched && state.activeLocation) {
-      if (routeInfo.duration) {
-        const timeStr = formatDuration(routeInfo.duration);
-        const distStr = formatDistance(routeInfo.distance);
+      const distStr = formatRouteDistance(routeInfo);
+      if (distStr) {
         routeBadgeHtml = `
           <div class="popup-route-badge ${isClosest ? 'closest' : ''}">
-            🚶 ${isClosest ? '★ ' : ''}${timeStr} walk ${distStr ? `(${distStr})` : ''}
+            🚶 ${isClosest ? '★ ' : ''}${distStr} walk
           </div>
         `;
       } else if (routeInfo.direct_miles) {
@@ -1151,15 +1167,20 @@
         })
       );
 
-      // Identify most walkable branch by shortest walking duration
+      // Identify closest branch by shortest walking distance (or duration)
       let bestLibId = tentativeClosestId;
-      let minDuration = Infinity;
+      let minDistance = Infinity;
 
       matchedLibraries.forEach(lib => {
         const info = state.calculatedRoutes.get(lib.id);
-        if (info && typeof info.duration === 'number' && info.duration < minDuration) {
-          minDuration = info.duration;
-          bestLibId = lib.id;
+        if (info) {
+          const dist = (typeof info.distance === 'number' && info.distance > 0)
+            ? info.distance
+            : (typeof info.duration === 'number' ? info.duration : Infinity);
+          if (dist < minDistance) {
+            minDistance = dist;
+            bestLibId = lib.id;
+          }
         }
       });
 
@@ -1217,9 +1238,9 @@
             lineJoin: 'round'
           }
         });
-        const timeStr = formatDuration(routeInfo.duration);
-        if (timeStr) {
-          routeLayer.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}: ${timeStr} walk`, { sticky: true });
+        const distStr = formatRouteDistance(routeInfo);
+        if (distStr) {
+          routeLayer.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}: ${distStr} walk`, { sticky: true });
         }
         routeLayer.addTo(state.routeLayersGroup);
       } else {
@@ -1229,7 +1250,8 @@
           dashArray: '6, 8',
           opacity: 0.85
         });
-        line.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}`, { sticky: true });
+        const distStr = formatRouteDistance(routeInfo);
+        line.bindTooltip(`🚶 ${escapeHtml(targetLib.name)}${distStr ? `: ${distStr} walk` : ''}`, { sticky: true });
         line.addTo(state.routeLayersGroup);
       }
     });
@@ -1300,12 +1322,11 @@
         let badgeHtml = '';
 
         if (route) {
+          const distStr = formatRouteDistance(route);
           if (isClosest) {
-            const timeStr = formatDuration(route.duration);
-            badgeHtml = `<span class="tag-walk-badge">★ Closest${timeStr ? ` &bull; ${timeStr}` : ''}</span>`;
-          } else if (route.duration) {
-            const timeStr = formatDuration(route.duration);
-            badgeHtml = `<span class="tag-walk-badge">${timeStr}</span>`;
+            badgeHtml = `<span class="tag-walk-badge">★ Closest${distStr ? ` &bull; ${distStr}` : ''}</span>`;
+          } else if (distStr) {
+            badgeHtml = `<span class="tag-walk-badge">${distStr}</span>`;
           }
         }
 
@@ -1343,10 +1364,10 @@
       const closestLib = state.libraries.find(l => l.id === state.mostWalkableLibId);
       const route = state.calculatedRoutes.get(state.mostWalkableLibId);
       if (closestLib && route) {
-        const timeStr = formatDuration(route.duration);
+        const distStr = formatRouteDistance(route);
         const noteEl = document.createElement('span');
         noteEl.className = 'status-walkable-note';
-        noteEl.innerHTML = `Closest: <strong>${escapeHtml(closestLib.name)}</strong>${timeStr ? ` (~${timeStr} walk)` : ''}`;
+        noteEl.innerHTML = `Closest: <strong>${escapeHtml(closestLib.name)}</strong>${distStr ? ` (~${distStr} walk)` : ''}`;
         DOM.statusBadge.appendChild(noteEl);
       }
     }
