@@ -1107,7 +1107,7 @@
       if (res.ok) {
         const data = await res.json();
         if (data && data.success && Array.isArray(data.top_libraries) && data.top_libraries.length > 0) {
-          fetchedViaPhp = true;
+          fetchedViaPhp = data.top_libraries.some(item => Boolean(item && item.geojson));
           data.top_libraries.forEach(item => {
             if (item.library && item.library.id) {
               state.calculatedRoutes.set(item.library.id, {

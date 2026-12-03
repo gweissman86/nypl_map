@@ -202,6 +202,9 @@ function haversineMiles(float $lat1, float $lon1, float $lat2, float $lon2): flo
 }
 
 try {
+    $orsBaseUrl = 'https://api.heigit.org/openrouteservice/v2';
+    $directionsUrl = $orsBaseUrl . '/directions/foot-walking/geojson';
+
     if ($n > 3) {
         // =========================================================================
         // CASE A: Total Libraries N > 3 (Matrix Optimization)
@@ -212,7 +215,7 @@ try {
         // 3. Sequentially fetch detailed GeoJSON routes (/v2/directions/foot-walking/geojson)
         //    ONLY for those top 3 libraries.
         // =========================================================================
-        $matrixUrl = 'https://api.heigit.org/openrouteservice/v2/matrix/foot-walking';
+        $matrixUrl = $orsBaseUrl . '/matrix/foot-walking';
 
         $locations = [$userOrsCoord];
         $destinations = [];
@@ -279,7 +282,6 @@ try {
         $top3Candidates = array_slice($rankedLibraries, 0, 3);
         $otherCandidates = array_slice($rankedLibraries, 3);
 
-        $directionsUrl = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
         $top3WithRoutes = [];
 
         // Fetch detailed GeoJSON routes ONLY for the top 3 libraries
@@ -353,8 +355,8 @@ try {
         // 2. Fetch detailed GeoJSON walking routes (/v2/directions/foot-walking/geojson)
         //    directly for all candidate libraries.
         // =========================================================================
-        $directionsUrl = 'https://api.openrouteservice.org/v2/directions/foot-walking/geojson';
         $candidates = [];
+        $anyRouteFound = false;
 
         foreach ($validLibraries as $lib) {
             $routePayload = [
@@ -368,6 +370,7 @@ try {
             $directMiles = haversineMiles($userLat, $userLng, $lib['lat'], $lib['lng']);
 
             if ($dirRes['ok'] && isset($dirRes['data']['features'][0])) {
+                $anyRouteFound = true;
                 $feature = $dirRes['data']['features'][0];
                 $summary = $feature['properties']['summary'] ?? [];
                 $duration = $summary['duration'] ?? null;
@@ -406,6 +409,16 @@ try {
                     'route_found' => false
                 ];
             }
+        }
+
+        if (!$anyRouteFound) {
+            echo json_encode([
+                'success' => false,
+                'fallback' => true,
+                'error' => 'ORS Directions API returned no routes.',
+                'strategy' => 'direct_failed'
+            ]);
+            exit(0);
         }
 
         // Sort candidates by duration ascending
